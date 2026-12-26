@@ -176,6 +176,42 @@ def skeleton(case: dict, out_dir: str | Path) -> dict:
     return result
 
 
+def fuzzy_bind(field: str, state: dict):
+    """Map contract field names by keyword when no exact binding exists."""
+    f = str(field or "").lower()
+    if "github" in f or "url" in f and "viewer" not in f:
+        return None
+    if f in ("sources", "source_list", "materials"):
+        return state.get("sources")
+    if "editable" in f or "pptx" in f or ("source" in f and "sources" not in f):
+        return state.get("editable_source")
+    if "export" in f or "artifact" in f or "deliver" in f:
+        return state.get("exported_artifacts")
+    if "render" in f or "preview" in f or "pdf" in f or "png" in f:
+        return state.get("rendered_preview")
+    if "evidence" in f or "mapping" in f or "locator" in f:
+        return state.get("page_evidence_mapping")
+    if "font" in f or "color" in f or "colour" in f:
+        return state.get("font_color_layout_mapping")
+    if "rule" in f or "template" in f:
+        return state.get("template_rule_map")
+    if "verif" in f or "check" in f:
+        return state.get("verification_report")
+    if "consist" in f or "audit" in f:
+        return state.get("consistency_report")
+    if "deviat" in f or "gap" in f:
+        return state.get("deviations")
+    if "note" in f or "script" in f or "speaker" in f:
+        return state.get("speaker_notes")
+    if "change" in f or "log" in f or "record" in f:
+        return state.get("change_records")
+    if "uncertain" in f:
+        return state.get("uncertainty")
+    if "slide" in f or "page" in f:
+        return state.get("slide_summaries")
+    return None
+
+
 def finalize(case: dict, state: dict, out_dir: str | Path) -> dict:
     """Merge actual pipeline state into the contract-shaped result.json."""
     out_dir = Path(out_dir)
@@ -192,10 +228,10 @@ def finalize(case: dict, state: dict, out_dir: str | Path) -> dict:
         if k in ("case_id", "status"):
             continue
         fn = FIELD_BINDINGS.get(k)
-        val = fn(state) if fn else None
+        val = fn(state) if fn else fuzzy_bind(k, state)
         if val is not None and val != [] and val != {} and val != "":
             result[k] = val
-            bound[k] = "bound_to_pipeline_output"
+            bound[k] = "bound_to_pipeline_output" if fn else "bound_by_keyword_mapping"
         else:
             result[k] = prev.get(k) if k in prev and prev.get(k) not in (None, "", [], {}) else placeholder_for(k, schema)
             unmapped.append(k)

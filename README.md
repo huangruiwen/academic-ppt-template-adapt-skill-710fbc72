@@ -33,14 +33,14 @@ python "$SKILL/scripts/run.py" --input /input --out /app/output --work /app/work
 单入口 `run.py` 顺序执行：
 1. `contract.py` 先写 `result.json` 骨架（原 `output_contract` 全字段，不改名、不遗漏）。
 2. `inputs.py` 按文件名+内容识别模板/起始稿/论文/图片，抽取带定位与 SHA-256 的材料索引。
-3. `template_probe.py` 只读探查母版、版式、占位符几何、主题字体与主题色、页脚/日期/页码占位符、角色→版式推荐。
-4. `plan.py` 基于材料生成页计划与逐页 `rule_map`（`template_original` 自动抄自探查报告）；如存在 `/app/work/deck_plan_agent.json` 则合并 Agent 的科学内容判断并自动补齐规则映射。
+3. `template_probe.py` 只读探查母版、版式、占位符几何、主题字体与主题色、页脚/日期/页码占位符、角色→版式推荐；`extract_figures.py` 从源 PDF 按 `Figure/Fig./图` 图注渲染并裁切真实图页（无裁切后端时如实标 `page_render`），写入 `figures_index.json`。
+4. `plan.py` 基于材料生成页计划与逐页 `rule_map`（`template_original` 自动抄自探查报告）、`claim_evidence`、`claims[]`、`attribution`，并绑定图页证据；如存在 `/app/work/deck_plan_agent.json` 则合并 Agent 的科学内容判断并自动补齐规则映射。
 5. `build.py` 以目标模板为基底生成 PPTX，恢复 `dt`/`ftr`/`sldNum` 占位符，应用字号阶梯、等比图片、原生表格和讲稿备注。
 6. `audit.py` 独立回读 PPTX 做 C14N 部件一致性、继承链、数值/图号溯源、字号下限、图片宽高比、批量一致性检查，并在 `/app/work` 生成同计划无模板基线计算增益。
-7. `render.py` 用真实后端导出 PDF/PNG 并审计页数、可见文本与字体嵌入。
-8. `contract.py` 回填终稿 `result.json`。
+7. `render.py` 用真实后端导出 PDF/PNG（超过 24 页自动合成 contact sheet 防止图片数超限）并审计页数、可见文本与字体嵌入。
+8. `contract.py` 回填终稿 `result.json`（原契约字段逐个精确/关键词映射，未知字段保型占位并写原因）。
 
-如需 Agent 精修内容：修改 `/app/work/deck_plan_agent.json`（schema 见 `references/contract-and-schema.md`），再运行 `python "$SKILL/scripts/run.py" --agent-plan /app/work/deck_plan_agent.json`。
+**Agent 必做内容精修**：读取 `/app/work/materials_index.json`、`template_report.json`、`figures_index.json`、`deck_plan.json` 后，修改 `/app/work/deck_plan_agent.json`（schema 见 `references/contract-and-schema.md`），再运行 `python "$SKILL/scripts/run.py" --agent-plan /app/work/deck_plan_agent.json`。
 
 ## 4. 关键方法
 
@@ -69,7 +69,7 @@ python "$SKILL/scripts/run.py" --input "$SKILL/examples/synthetic" \
 
 - `SKILL.md`：调用协议与线性流程。
 - `assets/layout-policy.json`：版本化字号/间距/对比度/宽度模型规则（v1.2.0）。
-- `scripts/common.py`、`contract.py`、`inputs.py`、`template_probe.py`、`plan.py`、`build.py`、`audit.py`、`render.py`、`run.py`：完整处理与核验实现。
+- `scripts/common.py`、`contract.py`、`inputs.py`、`template_probe.py`、`extract_figures.py`、`plan.py`、`build.py`、`audit.py`、`render.py`、`run.py`：完整处理与核验实现。
 - `references/contract-and-schema.md`、`references/error-handling.md`：契约、页模型与故障恢复细则。
 - `examples/synthetic/`：合成接口示例与最小调用说明。
 - `SUBMISSION.md`、`GITHUB_URL.txt`：提交说明与公开作品链接。

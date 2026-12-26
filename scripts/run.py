@@ -27,6 +27,7 @@ sys.path.insert(0, str(HERE))
 import audit as AUDIT  # noqa: E402
 import build as BUILD  # noqa: E402
 import contract as C  # noqa: E402
+import extract_figures as FIG  # noqa: E402
 import inputs as INP  # noqa: E402
 import plan as PLAN  # noqa: E402
 import render as RENDER  # noqa: E402
@@ -39,7 +40,8 @@ def _copy_reports(work: Path, out: Path) -> None:
              "deviations.md", "page_evidence_mapping.json", "speaker-notes.md",
              "evidence-map.md", "template_catalog.json", "layout_log.json",
              "gain.json", "audit_evidence.json", "template_report.json",
-             "materials_index.json", "deck_plan.json", "render_report.json"]
+             "materials_index.json", "deck_plan.json", "render_report.json",
+             "figures_index.json"]
     for n in names:
         src = work / n
         if src.is_file():
@@ -136,11 +138,22 @@ def main() -> int:
                                 "note": "target template file not found; standalone academic layout used"})
         step("template_probe", {"status": tpl.get("status"), "layouts": len(tpl.get("layouts", []))})
 
+        # 2b. Extract real figures from source PDFs (never synthesised)
+        figs = FIG.extract(idx, work)
+        for f in figs.get("figures", []):
+            sources.append({"path": f["path"], "sha256": f["sha256"],
+                            "role": "extracted_figure", "source": f["source"],
+                            "locator": f["locator"], "figure_ref": f["figure_ref"]})
+        for g in figs.get("gaps", []):
+            uncertainty.append({"category": "run_failed", "note": "figure extraction: " + g})
+        step("extract_figures", {"figures": len(figs.get("figures", []))})
+
         # 3. Plan (auto + optional agent plan merge)
         agent_plan = load_json(args.agent_plan) if args.agent_plan else load_json(work / "deck_plan_agent.json")
-        plan = PLAN.build_plan(idx, tpl, policy, case, task_text, work, agent_plan)
+        plan = PLAN.build_plan(idx, tpl, policy, case, task_text, work, agent_plan, figs)
         step("plan", {"slides": len(plan["slides"]), "source_mode": plan["source_mode"],
-                      "agent_plan_merged": bool(agent_plan and agent_plan.get("slides"))})
+                      "agent_plan_merged": bool(agent_plan and agent_plan.get("slides")),
+                      "figures_bound": sum(len(s.get("images") or []) for s in plan["slides"])})
         if not plan["slides"]:
             uncertainty.append({"category": "material_missing",
                                 "note": "no slide plan could be derived from the supplied materials"})

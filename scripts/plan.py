@@ -180,7 +180,7 @@ def _auto_from_papers(index: dict, locs: list[dict], constraints: dict) -> dict:
         return {"title": constraints.get("title", "Academic Presentation"), "slides": [],
                 "source_mode": "none"}
     title = constraints.get("title") or sections[0]["heading"][:120]
-    if title.lower().startswith("(front matter)"):
+    if title.lower().startswith("(front matter)") or re.fullmatch(r"page\s*\d+", title, re.I):
         first_sent = _sentences(sections[0]["text"])
         title = first_sent[0][:100] if first_sent else title
     max_slides = int(constraints.get("max_slides", DEFAULT_MAX_SLIDES))
@@ -350,8 +350,48 @@ def _font_color_mapping(tpl: dict, policy: dict) -> dict:
     }
 
 
+def _attach_figures(slides: list[dict], figures_index: dict) -> None:
+    """Bind extracted PDF figures to result slides with caption evidence."""
+    figs = [f for f in (figures_index or {}).get("figures", [])
+            if f.get("path") and os.path.isfile(f["path"])]
+    if not figs:
+        return
+    used = set()
+    for s in slides:
+        if s.get("images"):
+            continue
+        if s.get("role") not in ("results", "method", "backup"):
+            continue
+        # Prefer figures whose caption is mentioned on this slide
+        blob = " ".join([str(s.get("title", "")), str(s.get("claim", ""))] +
+                        [str(b) for b in (s.get("bullets") or [])]).lower()
+        candidates = [f for f in figs if f["path"] not in used]
+        ranked = sorted(candidates, key=lambda f: (
+            0 if f.get("figure_ref", "").lower() in blob else 1,
+            0 if f.get("caption", "").lower()[:30] in blob else 1,
+            f.get("page", 999)))
+        if not ranked:
+            break
+        pick = ranked[0]
+        used.add(pick["path"])
+        s["images"] = [{
+            "path": pick["path"], "sha256": pick["sha256"],
+            "caption": pick.get("caption") or pick.get("figure_ref"),
+            "figure_ref": pick.get("figure_ref"),
+            "pixel_ratio": pick.get("pixel_ratio"),
+            "mode": pick.get("mode"),
+        }]
+        s.setdefault("evidence", []).append({
+            "eid": "e%s_fig" % s.get("id", "x"),
+            "quote": pick.get("caption") or pick.get("figure_ref"),
+            "locator": "%s %s (figure_mode=%s)" % (pick.get("source"), pick.get("locator"), pick.get("mode")),
+            "source": pick.get("source"),
+        })
+
+
 def build_plan(index: dict, tpl: dict, policy: dict, case: dict, task_text: str,
-               work_dir: Path, agent_plan: dict | None = None) -> dict:
+               work_dir: Path, agent_plan: dict | None = None,
+               figures_index: dict | None = None) -> dict:
     constraints = _constraints(case, task_text)
     locs = _paper_locators(index)
     if index.get("starting_deck") and index["starting_deck"].get("slides"):
@@ -387,11 +427,24 @@ def build_plan(index: dict, tpl: dict, policy: dict, case: dict, task_text: str,
             s["table"] = base.get("table")
         if s.get("notes") is None:
             s["notes"] = base.get("notes", {"transition": "Next slide.", "emphasis": "See cited source."})
+        s["claim_evidence"] = s.get("claim_evidence") or s["evidence"][0]
+        asset_refs = [im.get("figure_ref") or str(im.get("path", "")) for im in (s.get("images") or [])]
+        if not s.get("claims"):
+            s["claims"] = []
+            for j, b in enumerate(s["bullets"], 1):
+                ev = next((e for e in s["evidence"] if str(e.get("quote", ""))[:40] == str(b)[:40]),
+                          s["evidence"][min(j - 1, len(s["evidence"]) - 1)])
+                s["claims"].append({"eid": "c%d_%d" % (i, j), "kind": "qualitative",
+                                    "text": b, "evidence": ev,
+                                    "asset_refs": asset_refs if j == 1 else []})
+        s["attribution"] = s.get("attribution") or (
+            "current study; source: %s" % s["evidence"][0].get("source", "supplied material"))
         s["template_layout"] = (s.get("template_layout") or
                                 (tpl.get("recommendation") or {}).get(s["role"]) or
                                 (tpl.get("layouts") or [{}])[0].get("name"))
         s["rule_map"] = _rule_map(s, tpl, policy)
         slides.append(s)
+    _attach_figures(slides, figures_index)
     plan = {
         "schema": "academic-ppt-template-adapt/1.0",
         "title": chosen.get("title") or auto.get("title") or constraints.get("title", "Academic Presentation"),
@@ -418,6 +471,7 @@ def main():
     ap.add_argument("--task", default="/input/task.md")
     ap.add_argument("--work", default="/app/work")
     ap.add_argument("--agent-plan", default=None)
+    ap.add_argument("--figures", default=None)
     args = ap.parse_args()
     index = load_json(args.index, {}) or {}
     tpl = load_json(args.template, {}) or {}
@@ -425,7 +479,8 @@ def main():
     case = load_json(args.case, {}) or {}
     task_text = Path(args.task).read_text(encoding="utf-8", errors="replace") if os.path.isfile(args.task) else ""
     agent = load_json(args.agent_plan) if args.agent_plan else load_json(Path(args.work) / "deck_plan_agent.json")
-    plan = build_plan(index, tpl, policy, case, task_text, Path(args.work), agent)
+    figs = load_json(args.figures) if args.figures else load_json(Path(args.work) / "figures_index.json")
+    plan = build_plan(index, tpl, policy, case, task_text, Path(args.work), agent, figs)
     print(json.dumps({"slides": len(plan["slides"]), "source_mode": plan["source_mode"],
                       "title": plan["title"]}, ensure_ascii=False, indent=2))
     return 0

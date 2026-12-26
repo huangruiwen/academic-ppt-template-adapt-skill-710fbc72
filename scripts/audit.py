@@ -294,7 +294,12 @@ def audit(pptx_path: str | Path, plan: dict, tpl_report: dict, layout_log: dict,
         "font_color_layout_mapping": plan.get("font_color_layout_mapping", {}),
         "evidence_map": [{"no": ps.get("no"), "slide_id": ps.get("id"), "role": ps.get("role"),
                           "title": ps.get("title"), "claim": ps.get("claim"),
+                          "claim_evidence": ps.get("claim_evidence"),
+                          "claims": ps.get("claims", []),
                           "evidence": ps.get("evidence", []),
+                          "assets": ps.get("images", []),
+                          "table": ps.get("table"),
+                          "attribution": ps.get("attribution"),
                           "notes": ps.get("notes", {})}
                          for ps in plan.get("slides", [])],
     }

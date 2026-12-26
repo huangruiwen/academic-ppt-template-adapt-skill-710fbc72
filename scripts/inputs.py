@@ -169,6 +169,12 @@ def extract_pdf(path: Path, max_pages: int = 0) -> dict:
                                      "text": chunk[:MAX_TEXT_CHARS],
                                      "captions": caption_tokens(chunk)})
             out["gaps"].append("pypdf unavailable; pdftotext fallback used")
+    out["sections"] = [{"heading": "Page %d" % pg["page"], "line": pg["page"],
+                        "locator": "page %d" % pg["page"],
+                        "text": pg["text"], "truncated": pg["inventory_text_truncated"]}
+                       for pg in out["pages"]]
+    out["captions"] = [{"label": c, "page": pg["page"], "text": pg["text"][:200]}
+                       for pg in out["pages"] for c in pg["captions"]]
     if out["page_count"] and len(out["pages"]) < out["page_count"]:
         out["gaps"].append("only %d/%d pages parsed" % (len(out["pages"]), out["page_count"]))
     return out

@@ -70,25 +70,62 @@ def _pdf_fonts(pdf: Path) -> list[str]:
     return fonts
 
 
+MAX_PNG_FILES = 24
+
+
+def _contact_sheets(paths: list[str], outdir: Path) -> list[str]:
+    """Cap image count while keeping every page visible for inspection."""
+    try:
+        from PIL import Image
+    except Exception:
+        return paths[:MAX_PNG_FILES]
+    n = len(paths)
+    sheets = min(MAX_PNG_FILES, max(1, (n + 5) // 6))
+    per = (n + sheets - 1) // sheets
+    cols = min(3, per)
+    rows = (per + cols - 1) // cols
+    out = []
+    for s in range(sheets):
+        chunk = paths[s * per:(s + 1) * per]
+        if not chunk:
+            continue
+        ims = [Image.open(p).convert("RGB").resize((480, 270)) for p in chunk]
+        canvas = Image.new("RGB", (cols * 480, rows * 270), "white")
+        for i, im in enumerate(ims):
+            canvas.paste(im, ((i % cols) * 480, (i // cols) * 270))
+        dest = outdir / ("contact-sheet-%02d.png" % (s + 1))
+        canvas.save(str(dest))
+        out.append(str(dest))
+    for p in paths:
+        try:
+            Path(p).unlink()
+        except OSError:
+            pass
+    return out
+
+
 def _render_pngs(pdf: Path, outdir: Path) -> list[str]:
     outdir.mkdir(parents=True, exist_ok=True)
     pdftoppm = find_tool("pdftoppm")
+    paths = []
     if pdftoppm:
         r = run_cmd([pdftoppm, "-png", "-r", "120", str(pdf), str(outdir / "slide")], timeout=300)
         if r.returncode == 0:
-            return sorted(str(p) for p in outdir.glob("slide-*.png"))
-    try:
-        import fitz
-        paths = []
-        with fitz.open(str(pdf)) as doc:
-            for i, page in enumerate(doc, 1):
-                pix = page.get_pixmap(dpi=120)
-                p = outdir / ("slide-%02d.png" % i)
-                pix.save(str(p))
-                paths.append(str(p))
-        return paths
-    except Exception:
-        return []
+            paths = sorted(str(p) for p in outdir.glob("slide-*.png"))
+    if not paths:
+        try:
+            import fitz
+            with fitz.open(str(pdf)) as doc:
+                for i, page in enumerate(doc, 1):
+                    pix = page.get_pixmap(dpi=120)
+                    p = outdir / ("slide-%02d.png" % i)
+                    pix.save(str(p))
+                    paths.append(str(p))
+        except Exception:
+            return []
+    if len(paths) > MAX_PNG_FILES:
+        return _contact_sheets(paths, outdir)
+    return paths
 
 
 def render_deck(pptx: Path, plan: dict, out_dir: Path, tpl_report: dict | None = None) -> dict:

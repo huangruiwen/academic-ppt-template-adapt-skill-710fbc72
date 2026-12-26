@@ -48,7 +48,7 @@ Status values: `complete` (template parts identical, all checks pass, real PDF/P
 }
 ```
 
-`template_layout` and `rule_map` may be omitted: `scripts/plan.py` fills them from `template_report.json` so `template_original` always comes from measured probe values. `images[].path` must be an existing image file (for starting-deck migration, use the exact `image.path` written by `inputs.py`, whose SHA-256 is preserved). `notes` must not duplicate whole slide paragraphs; full verbatim evidence is appended to PPTX speaker notes automatically.
+`template_layout` and `rule_map` may be omitted: `scripts/plan.py` fills them from `template_report.json` so `template_original` always comes from measured probe values. Optional `claim_evidence` (`{eid, quote, locator, source}`) binds the primary claim; `claims[]` may carry `{eid, kind, text|label/value/display/unit, evidence, asset_refs}`; `attribution` states source ownership. `images[].path` must be an existing image file: for paper-only cases use `/app/work/figures_index.json` entries extracted from real PDF pages (`figure_mode=page_render` or `caption_crop`); for starting-deck migration use the exact `image.path` written by `inputs.py`, whose SHA-256 is preserved. `notes` must not duplicate whole slide paragraphs; full verbatim evidence is appended to PPTX speaker notes automatically.
 
 ## Page-level `rule_map` (per slide, embedded in result.json)
 
