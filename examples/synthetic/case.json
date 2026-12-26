@@ -1,0 +1,16 @@
+{
+  "case_id": "SYNTHETIC-EXAMPLE-NOT-OFFICIAL",
+  "task_instruction": "Synthetic installation check only. Adapt the supplied source into the target PowerPoint template and preserve evidence locators.",
+  "audience": "research group",
+  "max_slides": 5,
+  "output_contract": {
+    "editable_source": "object",
+    "exported_artifacts": "object",
+    "rendered_preview": "object",
+    "page_evidence_mapping": "object",
+    "verification_report": "object",
+    "sources": "array",
+    "uncertainty": "array",
+    "change_records": "array"
+  }
+}
